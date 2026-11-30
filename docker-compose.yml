@@ -42,12 +42,22 @@ services:
       mysql:
         condition: service_healthy
     environment:
+      APP_NAME: EntreLares
+      APP_ENV: local
+      APP_DEBUG: "true"
+      APP_URL: http://localhost:8000
+      APP_KEY: base64:YQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
       DB_CONNECTION: mysql
       DB_HOST: mysql
       DB_PORT: 3306
       DB_DATABASE: entrelares
       DB_USERNAME: entrelares
       DB_PASSWORD: entrelares
+      SESSION_DRIVER: database
+      CACHE_STORE: database
+      QUEUE_CONNECTION: database
+      CPF_HMAC_KEY: entrelares-cpf-hmac-key-change-in-production
+      FRONTEND_URL: http://localhost:5173
     ports:
       - "8000:8000"
     volumes:

@@ -11,13 +11,14 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Laravel\Sanctum\HasApiTokens;
 
-#[Fillable(['role_id', 'name', 'address', 'cpf_hash', 'email', 'phone', 'password'])]
+#[Fillable(['role_id', 'name', 'address', 'cpf_hash', 'email', 'phone', 'password', 'points'])]
 #[Hidden(['password', 'remember_token', 'cpf_hash'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
-    use HasFactory, Notifiable;
+    use HasFactory, Notifiable, HasApiTokens;
 
     protected function casts(): array
     {

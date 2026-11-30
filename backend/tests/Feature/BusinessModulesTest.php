@@ -1,0 +1,151 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Coupon;
+use App\Models\Pet;
+use App\Models\Product;
+use App\Models\ProductCategory;
+use App\Models\Role;
+use App\Models\User;
+use App\Support\CpfHasher;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
+use Laravel\Sanctum\Sanctum;
+use Tests\TestCase;
+
+class BusinessModulesTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private Role $cadastrado;
+    private Role $vendedor;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->cadastrado = Role::create(['name' => 'CADASTRADO', 'privilege_level' => 1]);
+        $this->vendedor = Role::create(['name' => 'VENDEDOR', 'privilege_level' => 2]);
+        Role::create(['name' => 'VISTORIADOR', 'privilege_level' => 3]);
+        Role::create(['name' => 'ADMINISTRADOR', 'privilege_level' => 4]);
+    }
+
+    public function test_register_pet_credits_50_points(): void
+    {
+        Http::fake(['https://dog.ceo/*' => Http::response(['message' => 'https://example.test/dog.jpg', 'status' => 'success'])]);
+        $user = $this->user($this->cadastrado, 'pet-owner@example.com');
+        Sanctum::actingAs($user);
+
+        $this->postJson('/api/pets', [
+            'name' => 'Luna', 'breed' => 'SRD', 'species' => 'CAO', 'location' => 'SP',
+        ])->assertCreated()->assertJsonPath('pet.status', 'DISPONIVEL');
+
+        $this->assertDatabaseHas('users', ['id' => $user->id, 'points' => 50]);
+        $this->assertDatabaseHas('point_transactions', ['user_id' => $user->id, 'pet_id' => 1, 'points' => 50]);
+    }
+
+    public function test_adoption_requires_not_registered_and_credits_100_points(): void
+    {
+        $owner = $this->user($this->cadastrado, 'owner@example.com');
+        $adopter = $this->user($this->cadastrado, 'adopter@example.com');
+        $pet = Pet::create(['registered_by' => $owner->id, 'name' => 'Thor', 'breed' => 'SRD', 'species' => 'CAO', 'location' => 'SP', 'photo_url' => '/images/pet-placeholder.svg', 'status' => 'DISPONIVEL']);
+
+        Sanctum::actingAs($owner);
+        $this->postJson("/api/pets/{$pet->id}/adopt")->assertForbidden();
+
+        Sanctum::actingAs($adopter);
+        $this->postJson("/api/pets/{$pet->id}/adopt")
+            ->assertOk()->assertJsonPath('pet.status', 'ADOTADO');
+
+        $this->assertDatabaseHas('users', ['id' => $adopter->id, 'points' => 100]);
+        $this->assertDatabaseHas('point_transactions', ['user_id' => $adopter->id, 'points' => 100]);
+    }
+
+    public function test_exchange_requires_sufficient_points(): void
+    {
+        $user = $this->user($this->cadastrado, 'points@example.com', 50);
+        $coupon = Coupon::create(['code' => 'DESCONTO20', 'discount_percent' => 20, 'points_cost' => 100]);
+        Sanctum::actingAs($user);
+
+        $this->postJson("/api/coupons/{$coupon->id}/exchange")
+            ->assertUnprocessable()->assertJsonValidationErrors(['points']);
+    }
+
+    public function test_each_coupon_can_be_exchanged_repeatedly_when_balance_is_enough(): void
+    {
+        $user = $this->user($this->cadastrado, 'repeat@example.com', 500);
+        $coupon = Coupon::create(['code' => 'DESCONTO20', 'discount_percent' => 20, 'points_cost' => 100]);
+        Sanctum::actingAs($user);
+
+        $this->postJson("/api/coupons/{$coupon->id}/exchange")->assertCreated();
+        $this->assertDatabaseHas('users', ['id' => $user->id, 'points' => 400]);
+
+        $this->postJson("/api/coupons/{$coupon->id}/exchange")->assertCreated();
+
+        $this->assertDatabaseHas('users', ['id' => $user->id, 'points' => 300]);
+        $this->assertDatabaseCount('user_coupons', 2);
+    }
+
+    public function test_coupon_cannot_be_reused_at_checkout(): void
+    {
+        $user = $this->user($this->cadastrado, 'checkout@example.com', 500);
+        $seller = $this->user($this->vendedor, 'seller@example.com');
+        $category = ProductCategory::create(['name' => 'Ração', 'slug' => 'racao']);
+        $product = Product::create(['seller_id' => $seller->id, 'category_id' => $category->id, 'name' => 'Ração', 'description' => 'Teste', 'price' => 100, 'stock' => 10, 'image_url' => 'https://picsum.photos/seed/test/400/400']);
+        $coupon = Coupon::create(['code' => 'DESCONTO20', 'discount_percent' => 20, 'points_cost' => 100]);
+        $unit = $user->userCoupons()->create(['coupon_id' => $coupon->id]);
+
+        Sanctum::actingAs($user);
+        $this->postJson("/api/cart/products/{$product->id}", ['quantity' => 1])->assertCreated();
+        $this->postJson('/api/checkout', ['user_coupon_id' => $unit->id])->assertCreated();
+
+        $this->postJson("/api/cart/products/{$product->id}", ['quantity' => 1])->assertCreated();
+        $this->postJson('/api/checkout', ['user_coupon_id' => $unit->id])
+            ->assertUnprocessable()->assertJsonValidationErrors(['coupon']);
+    }
+
+    public function test_search_and_category_filter_work_without_accents_or_case(): void
+    {
+        $seller = $this->user($this->vendedor, 'seller-search@example.com');
+        $category = ProductCategory::create(['name' => 'Acessórios', 'slug' => 'acessorios']);
+        Product::create(['seller_id' => $seller->id, 'category_id' => $category->id, 'name' => 'Coleira Ajustável', 'description' => 'Para cães', 'price' => 50, 'stock' => 5, 'image_url' => 'https://picsum.photos/seed/c/400/400']);
+        Sanctum::actingAs($this->user($this->cadastrado, 'search@example.com'));
+
+        $this->getJson('/api/products?search=coleira&category=acessorios')
+            ->assertOk()->assertJsonFragment(['name' => 'Coleira Ajustável']);
+    }
+
+    public function test_seller_can_accept_their_order_item(): void
+    {
+        $buyer = $this->user($this->cadastrado, 'buyer@example.com');
+        $seller = $this->user($this->vendedor, 'seller-orders@example.com');
+        $category = ProductCategory::create(['name' => 'Brinquedos', 'slug' => 'brinquedos']);
+        $product = Product::create(['seller_id' => $seller->id, 'category_id' => $category->id, 'name' => 'Bola', 'description' => 'Teste', 'price' => 20, 'stock' => 5, 'image_url' => 'https://picsum.photos/seed/b/400/400']);
+
+        Sanctum::actingAs($buyer);
+        $this->postJson("/api/cart/products/{$product->id}", ['quantity' => 1])->assertCreated();
+        $checkout = $this->postJson('/api/checkout')->assertCreated();
+        $itemId = $checkout->json('order.items.0.id');
+
+        Sanctum::actingAs($seller);
+        $this->putJson("/api/seller/order-items/{$itemId}/decide", ['status' => 'ACEITO'])
+            ->assertOk()->assertJsonPath('item.status', 'ACEITO');
+    }
+
+    private function user(Role $role, string $email, int $points = 0): User
+    {
+        return User::create([
+            'role_id' => $role->id,
+            'name' => 'Usuário Teste',
+            'address' => 'Rua Teste',
+            'cpf_hash' => CpfHasher::hash(fake()->numerify('###########') ?: '52998224725'),
+            'email' => $email,
+            'phone' => '1111',
+            'password' => Hash::make('password'),
+            'points' => $points,
+        ]);
+    }
+}
