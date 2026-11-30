@@ -1,0 +1,4 @@
+<script>
+import Navbar from '../lib/components/Navbar.svelte';import {api} from '../lib/services/api.js';let orders=$state([]),error=$state(''),loading=$state(true);async function load(){try{const data=await api('/orders/mine');orders=data.orders||[]}catch(e){error=e.message}finally{loading=false}}load();
+</script>
+<Navbar/><main class="mx-auto max-w-5xl px-4 py-10"><h1 class="mb-5 text-3xl font-black text-amber-900">Meus pedidos</h1>{#if loading}<p>Carregando...</p>{:else if error}<p class="text-red-600">{error}</p>{:else if !orders.length}<p>Nenhum pedido realizado.</p>{:else}<div class="grid gap-3">{#each orders as order}<article class="rounded-2xl border bg-white p-5"><div class="flex justify-between"><strong>Pedido #{order.id}</strong><span>{order.status}</span></div><p class="mt-2">Total: R$ {Number(order.total).toFixed(2)} · Desconto: R$ {Number(order.discount).toFixed(2)}</p></article>{/each}</div>{/if}</main>
