@@ -42,11 +42,14 @@ class AuthService
 
     public function login(string $login, string $password): array
     {
+        $login = trim($login);
         $user = str_contains($login, '@')
-            ? $this->users->findByEmail($login)
+            ? $this->users->findByEmail(mb_strtolower($login))
             : $this->users->findByCpfHash(CpfHasher::hash($login));
 
-        if (! $user || ! Hash::check($password, $user->password)) {
+        $passwordMatches = $user && Hash::check($password, $user->getRawOriginal('password'));
+
+        if (! $user || ! $passwordMatches) {
             throw ValidationException::withMessages(['login' => 'Credenciais inválidas.']);
         }
 

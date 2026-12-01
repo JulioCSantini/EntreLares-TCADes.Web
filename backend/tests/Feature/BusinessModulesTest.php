@@ -23,13 +23,14 @@ class BusinessModulesTest extends TestCase
 
     private Role $cadastrado;
     private Role $vendedor;
+    private Role $vistoriador;
 
     protected function setUp(): void
     {
         parent::setUp();
         $this->cadastrado = Role::create(['name' => 'CADASTRADO', 'privilege_level' => 1]);
         $this->vendedor = Role::create(['name' => 'VENDEDOR', 'privilege_level' => 2]);
-        Role::create(['name' => 'VISTORIADOR', 'privilege_level' => 3]);
+        $this->vistoriador = Role::create(['name' => 'VISTORIADOR', 'privilege_level' => 3]);
         Role::create(['name' => 'ADMINISTRADOR', 'privilege_level' => 4]);
     }
 
@@ -116,6 +117,80 @@ class BusinessModulesTest extends TestCase
 
         $this->getJson('/api/products?search=coleira&category=acessorios')
             ->assertOk()->assertJsonFragment(['name' => 'Coleira Ajustável']);
+    }
+
+    public function test_seller_can_create_product_but_registered_user_cannot(): void
+    {
+        $seller = $this->user($this->vendedor, 'seller-create@example.com');
+        $category = ProductCategory::create(['name' => 'Brinquedos', 'slug' => 'brinquedos']);
+        $payload = [
+            'category_id' => $category->id,
+            'name' => 'Brinquedo novo',
+            'description' => 'Produto criado pelo vendedor.',
+            'price' => 35.50,
+            'stock' => 8,
+            'image_url' => 'https://picsum.photos/seed/new-product/400/400',
+        ];
+
+        Sanctum::actingAs($seller);
+        $this->postJson('/api/products', $payload)
+            ->assertCreated()
+            ->assertJsonPath('product.name', 'Brinquedo novo');
+
+        $this->assertDatabaseHas('products', [
+            'seller_id' => $seller->id,
+            'category_id' => $category->id,
+            'name' => 'Brinquedo novo',
+        ]);
+
+        Sanctum::actingAs($this->user($this->cadastrado, 'buyer-create@example.com'));
+        $this->postJson('/api/products', $payload)->assertForbidden();
+    }
+
+    public function test_inspector_can_create_and_list_own_reports(): void
+    {
+        $inspector = $this->user($this->vistoriador, 'inspector-reports@example.com');
+        $pet = Pet::create([
+            'registered_by' => $this->user($this->cadastrado, 'report-pet-owner@example.com')->id,
+            'name' => 'Nina',
+            'breed' => 'SRD',
+            'species' => 'GATO',
+            'location' => 'SP',
+            'photo_url' => '/images/pet-placeholder.svg',
+            'status' => 'DISPONIVEL',
+        ]);
+        $category = ProductCategory::create(['name' => 'Higiene', 'slug' => 'higiene']);
+        Product::create([
+            'seller_id' => $this->user($this->vendedor, 'inspector-report-product-owner@example.com')->id,
+            'category_id' => $category->id,
+            'name' => 'Shampoo de vistoria',
+            'description' => 'Produto para testar seleção de relatórios.',
+            'price' => 25,
+            'stock' => 4,
+            'image_url' => 'https://picsum.photos/seed/inspector-report/400/400',
+        ]);
+
+        Sanctum::actingAs($inspector);
+        $this->getJson('/api/pets')->assertOk()->assertJsonFragment(['id' => $pet->id, 'name' => 'Nina']);
+        $this->getJson('/api/products')->assertOk()->assertJsonFragment(['name' => 'Shampoo de vistoria']);
+        $this->getJson('/api/inspector/users')->assertOk()->assertJsonFragment(['email' => 'report-pet-owner@example.com']);
+
+        $this->postJson('/api/reports', [
+            'type' => 'PET',
+            'target_id' => $pet->id,
+            'content' => 'Relatório de vistoria',
+            'error_description' => 'Dados de localização incompletos.',
+        ])->assertCreated()->assertJsonPath('report.status', 'ABERTA');
+
+        $this->getJson('/api/inspector/reports')
+            ->assertOk()
+            ->assertJsonFragment(['content' => 'Relatório de vistoria']);
+
+        $registered = $this->user($this->cadastrado, 'report-forbidden@example.com');
+        Sanctum::actingAs($registered);
+        $this->postJson('/api/reports', [
+            'type' => 'PET', 'target_id' => $pet->id, 'content' => 'Sem permissão',
+        ])->assertForbidden();
     }
 
     public function test_seller_can_accept_their_order_item(): void

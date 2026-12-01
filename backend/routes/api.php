@@ -22,6 +22,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::put('/users/{user}', [UserController::class, 'update']);
 
         Route::get('/pets', [PetController::class, 'index']);
+        Route::get('/product-categories', [ProductController::class, 'categories']);
         Route::get('/products', [ProductController::class, 'index']);
         Route::get('/products/{product}', [ProductController::class, 'show']);
     });
@@ -40,6 +41,7 @@ Route::middleware('auth:sanctum')->group(function () {
     });
 
     Route::middleware('role:VENDEDOR')->group(function () {
+        Route::get('/seller/products', [ProductController::class, 'sellerProducts']);
         Route::post('/products', [ProductController::class, 'store']);
         Route::put('/products/{product}', [ProductController::class, 'update']);
         Route::delete('/products/{product}', [ProductController::class, 'destroy']);
@@ -49,6 +51,8 @@ Route::middleware('auth:sanctum')->group(function () {
 
     Route::middleware('role:VISTORIADOR')->group(function () {
         Route::post('/reports', [ReportController::class, 'store']);
+        Route::get('/inspector/reports', [ReportController::class, 'mine']);
+        Route::get('/inspector/users', [UserController::class, 'index']);
     });
 
     Route::middleware('role:ADMINISTRADOR')->group(function () {

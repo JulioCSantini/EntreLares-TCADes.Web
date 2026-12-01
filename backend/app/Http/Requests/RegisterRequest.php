@@ -14,6 +14,10 @@ class RegisterRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
+        if ($this->has('email')) {
+            $this->merge(['email' => mb_strtolower(trim((string) $this->input('email')))]);
+        }
+
         if ($this->has('cpf')) {
             $this->merge(['cpf' => preg_replace('/\D/', '', (string) $this->input('cpf'))]);
         }

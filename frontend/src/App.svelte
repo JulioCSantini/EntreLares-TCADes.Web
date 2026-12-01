@@ -24,6 +24,10 @@
     '/painel-vendedor': ['VENDEDOR'],
     '/painel-vistoriador': ['VISTORIADOR'],
     '/painel-admin': ['ADMINISTRADOR'],
+    '/registrar-pet': ['CADASTRADO'],
+    '/carrinho': ['CADASTRADO'],
+    '/trocar-pontos': ['CADASTRADO'],
+    '/pedidos': ['CADASTRADO'],
   }
 
   function updateRoute() {
@@ -33,7 +37,7 @@
       return
     }
     const allowed = roleRoutes[route]
-    if (allowed && !allowed.includes(authState.user?.role?.name)) window.location.hash = '/'
+    if (allowed && !allowed.includes(authState.user?.role?.name)) window.location.hash = '/pets'
   }
 
   onMount(() => {

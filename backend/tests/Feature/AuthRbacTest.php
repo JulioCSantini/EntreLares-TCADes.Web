@@ -94,6 +94,16 @@ class AuthRbacTest extends TestCase
         ])->assertOk()->assertJsonStructure(['token', 'user']);
     }
 
+    public function test_login_normalizes_email_case_and_surrounding_spaces(): void
+    {
+        $this->createUser('login@example.com', '52998224725');
+
+        $this->postJson('/api/login', [
+            'login' => '  LOGIN@EXAMPLE.COM  ',
+            'password' => 'password',
+        ])->assertOk()->assertJsonStructure(['token', 'user']);
+    }
+
     private function createUser(string $email, string $cpf): User
     {
         return User::create([

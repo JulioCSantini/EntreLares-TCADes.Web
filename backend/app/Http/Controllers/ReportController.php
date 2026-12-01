@@ -32,6 +32,16 @@ class ReportController extends Controller
         return response()->json(['reports' => $reports]);
     }
 
+    public function mine(Request $request): JsonResponse
+    {
+        $reports = Report::query()
+            ->where('inspector_id', $request->user()->id)
+            ->latest()
+            ->get();
+
+        return response()->json(['reports' => $reports]);
+    }
+
     public function resolve(Request $request, Report $report): JsonResponse
     {
         $report->update(['status' => 'RESOLVIDA']);

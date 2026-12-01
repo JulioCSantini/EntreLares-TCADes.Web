@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Resources\ProductResource;
 use App\Models\Product;
+use App\Models\ProductCategory;
 use App\Services\SearchService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -21,6 +22,24 @@ class ProductController extends Controller
         );
 
         return response()->json(ProductResource::collection($products)->resolve());
+    }
+
+    public function categories(): JsonResponse
+    {
+        return response()->json([
+            'categories' => ProductCategory::query()->orderBy('name')->get(['id', 'name', 'slug']),
+        ]);
+    }
+
+    public function sellerProducts(Request $request): JsonResponse
+    {
+        $products = Product::query()
+            ->with('category')
+            ->where('seller_id', $request->user()->id)
+            ->latest()
+            ->get();
+
+        return response()->json(['products' => ProductResource::collection($products)->resolve()]);
     }
 
     public function show(Product $product): JsonResponse

@@ -13,6 +13,13 @@ class UserController extends Controller
 {
     public function __construct(private readonly UserRepository $users) {}
 
+    public function index(): JsonResponse
+    {
+        $users = User::query()->with('role')->latest()->get();
+
+        return response()->json(['users' => UserResource::collection($users)->resolve()]);
+    }
+
     public function show(Request $request, User $user): JsonResponse
     {
         Gate::authorize('view', $user);
