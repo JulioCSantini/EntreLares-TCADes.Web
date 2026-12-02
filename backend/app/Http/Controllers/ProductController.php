@@ -42,6 +42,13 @@ class ProductController extends Controller
         return response()->json(['products' => ProductResource::collection($products)->resolve()]);
     }
 
+    public function adminIndex(): JsonResponse
+    {
+        $products = Product::query()->with(['category', 'seller'])->latest()->get();
+
+        return response()->json(['products' => ProductResource::collection($products)->resolve()]);
+    }
+
     public function show(Product $product): JsonResponse
     {
         return response()->json(['product' => (new ProductResource($product->load('category')))->resolve()]);

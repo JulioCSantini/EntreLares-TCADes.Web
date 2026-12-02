@@ -84,6 +84,16 @@ class AuthRbacTest extends TestCase
             ->assertJson(['message' => 'Sem permissão para acessar este recurso.']);
     }
 
+    public function test_root_status_is_json_and_requires_authentication(): void
+    {
+        $this->getJson('/')->assertUnauthorized();
+
+        Sanctum::actingAs($this->createUser('root-status@example.com', '52998224725'));
+        $this->getJson('/')
+            ->assertOk()
+            ->assertJson(['name' => 'EntreLares API', 'status' => 'ok']);
+    }
+
     public function test_login_accepts_email_and_returns_token(): void
     {
         $this->createUser('login@example.com', '52998224725');

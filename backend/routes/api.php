@@ -14,10 +14,9 @@ Route::post('/register', [AuthController::class, 'register']);
 Route::post('/login', [AuthController::class, 'login']);
 
 Route::middleware('auth:sanctum')->group(function () {
-    Route::get('/me', [AuthController::class, 'me']);
-    Route::post('/logout', [AuthController::class, 'logout']);
-
     Route::middleware('role:CADASTRADO,VENDEDOR,VISTORIADOR,ADMINISTRADOR')->group(function () {
+        Route::get('/me', [AuthController::class, 'me']);
+        Route::post('/logout', [AuthController::class, 'logout']);
         Route::get('/users/{user}', [UserController::class, 'show']);
         Route::put('/users/{user}', [UserController::class, 'update']);
 
@@ -25,6 +24,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/product-categories', [ProductController::class, 'categories']);
         Route::get('/products', [ProductController::class, 'index']);
         Route::get('/products/{product}', [ProductController::class, 'show']);
+        Route::delete('/products/{product}', [ProductController::class, 'destroy']);
     });
 
     Route::middleware('role:CADASTRADO')->group(function () {
@@ -44,7 +44,6 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/seller/products', [ProductController::class, 'sellerProducts']);
         Route::post('/products', [ProductController::class, 'store']);
         Route::put('/products/{product}', [ProductController::class, 'update']);
-        Route::delete('/products/{product}', [ProductController::class, 'destroy']);
         Route::get('/seller/orders', [OrderController::class, 'seller']);
         Route::put('/seller/order-items/{item}/decide', [OrderController::class, 'decide']);
     });
@@ -56,10 +55,14 @@ Route::middleware('auth:sanctum')->group(function () {
     });
 
     Route::middleware('role:ADMINISTRADOR')->group(function () {
+        Route::get('/admin/users', [UserController::class, 'index']);
+        Route::post('/admin/users', [UserController::class, 'storeManaged']);
+        Route::put('/admin/users/{user}', [UserController::class, 'updateManaged']);
+        Route::get('/admin/products', [ProductController::class, 'adminIndex']);
+        Route::put('/admin/products/{product}', [ProductController::class, 'update']);
         Route::delete('/users/{user}', [UserController::class, 'destroy']);
         Route::put('/pets/{pet}', [PetController::class, 'update']);
         Route::delete('/pets/{pet}', [PetController::class, 'destroy']);
-        Route::delete('/products/{product}', [ProductController::class, 'destroy']);
         Route::get('/reports', [ReportController::class, 'index']);
         Route::put('/reports/{report}/resolve', [ReportController::class, 'resolve']);
     });

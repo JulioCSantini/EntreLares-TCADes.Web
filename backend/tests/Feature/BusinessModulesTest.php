@@ -24,6 +24,7 @@ class BusinessModulesTest extends TestCase
     private Role $cadastrado;
     private Role $vendedor;
     private Role $vistoriador;
+    private Role $admin;
 
     protected function setUp(): void
     {
@@ -31,7 +32,7 @@ class BusinessModulesTest extends TestCase
         $this->cadastrado = Role::create(['name' => 'CADASTRADO', 'privilege_level' => 1]);
         $this->vendedor = Role::create(['name' => 'VENDEDOR', 'privilege_level' => 2]);
         $this->vistoriador = Role::create(['name' => 'VISTORIADOR', 'privilege_level' => 3]);
-        Role::create(['name' => 'ADMINISTRADOR', 'privilege_level' => 4]);
+        $this->admin = Role::create(['name' => 'ADMINISTRADOR', 'privilege_level' => 4]);
     }
 
     public function test_register_pet_credits_50_points(): void
@@ -145,6 +146,75 @@ class BusinessModulesTest extends TestCase
 
         Sanctum::actingAs($this->user($this->cadastrado, 'buyer-create@example.com'));
         $this->postJson('/api/products', $payload)->assertForbidden();
+    }
+
+    public function test_admin_can_create_and_update_managed_accounts(): void
+    {
+        Sanctum::actingAs($this->user($this->admin, 'admin-managed@example.com'));
+
+        $created = $this->postJson('/api/admin/users', [
+            'name' => 'Vendedora Gerenciada',
+            'address' => 'Rua das Flores, 10',
+            'cpf' => '52998224725',
+            'email' => 'managed-seller@example.com',
+            'phone' => '11999990000',
+            'role' => 'VENDEDOR',
+            'password' => 'password123',
+            'password_confirmation' => 'password123',
+        ])->assertCreated()->assertJsonPath('user.role.name', 'VENDEDOR');
+
+        $this->assertArrayNotHasKey('cpf_hash', $created->json('user'));
+        $this->assertArrayNotHasKey('password', $created->json('user'));
+        $managedUserId = $created->json('user.id');
+
+        $this->putJson("/api/admin/users/{$managedUserId}", [
+            'name' => 'Vistoriadora Gerenciada',
+            'role' => 'VISTORIADOR',
+        ])->assertOk()->assertJsonPath('user.role.name', 'VISTORIADOR');
+
+        $this->assertDatabaseHas('users', [
+            'id' => $managedUserId,
+            'name' => 'Vistoriadora Gerenciada',
+            'role_id' => $this->vistoriador->id,
+        ]);
+    }
+
+    public function test_admin_can_update_products_and_view_admin_product_list(): void
+    {
+        $seller = $this->user($this->vendedor, 'admin-product-seller@example.com');
+        $category = ProductCategory::create(['name' => 'Acessórios', 'slug' => 'acessorios']);
+        $product = Product::create([
+            'seller_id' => $seller->id,
+            'category_id' => $category->id,
+            'name' => 'Coleira',
+            'description' => 'Coleira simples.',
+            'price' => 20,
+            'stock' => 2,
+            'image_url' => 'https://picsum.photos/seed/admin-product/400/400',
+        ]);
+        Sanctum::actingAs($this->user($this->admin, 'admin-product@example.com'));
+
+        $this->getJson('/api/admin/products')
+            ->assertOk()
+            ->assertJsonFragment(['seller_id' => $seller->id]);
+
+        $this->putJson("/api/admin/products/{$product->id}", ['stock' => 12, 'price' => 25])
+            ->assertOk()
+            ->assertJsonPath('product.stock', 12)
+            ->assertJsonPath('product.price', 25);
+
+        $this->assertDatabaseHas('products', ['id' => $product->id, 'stock' => 12, 'price' => 25]);
+    }
+
+    public function test_inspector_cannot_report_a_missing_target(): void
+    {
+        Sanctum::actingAs($this->user($this->vistoriador, 'missing-target-inspector@example.com'));
+
+        $this->postJson('/api/reports', [
+            'type' => 'PET',
+            'target_id' => 999999,
+            'content' => 'Relatório sem alvo',
+        ])->assertUnprocessable()->assertJsonValidationErrors(['target_id']);
     }
 
     public function test_inspector_can_create_and_list_own_reports(): void

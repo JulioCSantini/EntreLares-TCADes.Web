@@ -3,15 +3,20 @@
 namespace App\Http\Controllers;
 
 use App\Http\Resources\UserResource;
+use App\Http\Requests\ManagedUserRequest;
 use App\Models\User;
 use App\Repositories\UserRepository;
+use App\Services\ManagedUserService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 
 class UserController extends Controller
 {
-    public function __construct(private readonly UserRepository $users) {}
+    public function __construct(
+        private readonly UserRepository $users,
+        private readonly ManagedUserService $managedUsers,
+    ) {}
 
     public function index(): JsonResponse
     {
@@ -24,6 +29,20 @@ class UserController extends Controller
     {
         Gate::authorize('view', $user);
         return response()->json(['user' => (new UserResource($user->load('role')))->resolve()]);
+    }
+
+    public function storeManaged(ManagedUserRequest $request): JsonResponse
+    {
+        $user = $this->managedUsers->create($request->validated());
+
+        return response()->json(['user' => (new UserResource($user))->resolve()], 201);
+    }
+
+    public function updateManaged(ManagedUserRequest $request, User $user): JsonResponse
+    {
+        $updated = $this->managedUsers->update($user, $request->validated());
+
+        return response()->json(['user' => (new UserResource($updated))->resolve()]);
     }
 
     public function update(Request $request, User $user): JsonResponse
