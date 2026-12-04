@@ -44,7 +44,9 @@ class BusinessModulesTest extends TestCase
 
         $this->postJson('/api/pets', [
             'name' => 'Luna', 'breed' => 'SRD', 'species' => 'CAO', 'location' => 'SP',
-        ])->assertCreated()->assertJsonPath('pet.status', 'DISPONIVEL');
+        ])->assertCreated()
+            ->assertJsonPath('pet.status', 'DISPONIVEL')
+            ->assertJsonPath('pet.photo_url', 'https://example.test/dog.jpg');
 
         $this->assertDatabaseHas('users', ['id' => $user->id, 'points' => 50]);
         $this->assertDatabaseHas('point_transactions', ['user_id' => $user->id, 'pet_id' => 1, 'points' => 50]);

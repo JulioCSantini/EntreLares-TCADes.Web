@@ -1,5 +1,9 @@
 const baseUrl = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api';
 
+export function assetUrl(path) {
+  return path.startsWith('/') ? new URL(path, baseUrl).toString() : path;
+}
+
 export async function api(path, options = {}) {
   const token = localStorage.getItem('entrelares_token');
   const headers = new Headers(options.headers || {});

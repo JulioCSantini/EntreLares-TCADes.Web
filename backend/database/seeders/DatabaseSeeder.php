@@ -8,6 +8,7 @@ use App\Models\Product;
 use App\Models\ProductCategory;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\PetImageService;
 use App\Support\CpfHasher;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
@@ -87,6 +88,7 @@ class DatabaseSeeder extends Seeder
 
         $demoUser = User::query()->where('email', 'cadastrado@entrelares.test')->firstOrFail();
         $registeredBy = User::query()->where('email', 'admin@entrelares.test')->firstOrFail();
+        $petImages = app(PetImageService::class);
 
         $pets = [
             ['Luna', 'Vira-lata', 'CAO', 'São Paulo, SP', 'https://picsum.photos/seed/entrelares-luna/600/400'],
@@ -94,11 +96,13 @@ class DatabaseSeeder extends Seeder
             ['Thor', 'Golden Retriever', 'CAO', 'Belo Horizonte, MG', 'https://picsum.photos/seed/entrelares-thor/600/400'],
         ];
 
-        foreach ($pets as [$name, $breed, $species, $location, $photoUrl]) {
+        foreach ($pets as [$name, $breed, $species, $location, $legacyPhotoUrl]) {
+            $photoUrl = $petImages->resolve(null, $species);
+
             Pet::query()
                 ->where('registered_by', $demoUser->id)
                 ->where('name', $name)
-                ->where('photo_url', $photoUrl)
+                ->where('photo_url', $legacyPhotoUrl)
                 ->update(['registered_by' => $registeredBy->id]);
 
             Pet::query()->updateOrCreate(
