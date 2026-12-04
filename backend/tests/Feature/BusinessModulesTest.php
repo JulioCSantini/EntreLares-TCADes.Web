@@ -124,6 +124,67 @@ class BusinessModulesTest extends TestCase
             ->assertUnprocessable()->assertJsonValidationErrors(['coupon']);
     }
 
+    public function test_cart_accepts_multiple_units_up_to_available_stock(): void
+    {
+        $user = $this->user($this->cadastrado, 'cart-quantity@example.com');
+        $seller = $this->user($this->vendedor, 'cart-quantity-seller@example.com');
+        $category = ProductCategory::create(['name' => 'Acessórios', 'slug' => 'acessorios']);
+        $product = Product::create([
+            'seller_id' => $seller->id,
+            'category_id' => $category->id,
+            'name' => 'Coleira',
+            'description' => 'Teste',
+            'price' => 25,
+            'stock' => 5,
+            'image_url' => 'https://picsum.photos/seed/coleira/400/400',
+        ]);
+        Sanctum::actingAs($user);
+
+        $this->postJson("/api/cart/products/{$product->id}", ['quantity' => 3])
+            ->assertCreated()
+            ->assertJsonPath('cart.items.0.quantity', 3);
+
+        $this->postJson("/api/cart/products/{$product->id}", ['quantity' => 2])
+            ->assertCreated()
+            ->assertJsonPath('cart.items.0.quantity', 5);
+
+        $this->postJson("/api/cart/products/{$product->id}", ['quantity' => 1])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['quantity']);
+    }
+
+    public function test_cart_quantity_can_be_reduced_or_removed_without_changing_stock(): void
+    {
+        $user = $this->user($this->cadastrado, 'cart-remove@example.com');
+        $seller = $this->user($this->vendedor, 'cart-remove-seller@example.com');
+        $category = ProductCategory::create(['name' => 'Brinquedos', 'slug' => 'brinquedos']);
+        $product = Product::create([
+            'seller_id' => $seller->id,
+            'category_id' => $category->id,
+            'name' => 'Bola',
+            'description' => 'Teste',
+            'price' => 15,
+            'stock' => 4,
+            'image_url' => 'https://picsum.photos/seed/bola/400/400',
+        ]);
+        Sanctum::actingAs($user);
+
+        $cart = $this->postJson("/api/cart/products/{$product->id}", ['quantity' => 4])
+            ->assertCreated()
+            ->assertJsonPath('cart.items.0.quantity', 4);
+        $itemId = $cart->json('cart.items.0.id');
+
+        $this->putJson("/api/cart/items/{$itemId}", ['quantity' => 2])
+            ->assertOk()
+            ->assertJsonPath('cart.items.0.quantity', 2);
+        $this->assertDatabaseHas('products', ['id' => $product->id, 'stock' => 4]);
+
+        $this->deleteJson("/api/cart/items/{$itemId}")
+            ->assertOk()
+            ->assertJsonPath('cart.items', []);
+        $this->assertDatabaseHas('products', ['id' => $product->id, 'stock' => 4]);
+    }
+
     public function test_search_and_category_filter_work_without_accents_or_case(): void
     {
         $seller = $this->user($this->vendedor, 'seller-search@example.com');
