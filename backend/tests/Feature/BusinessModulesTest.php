@@ -9,6 +9,7 @@ use App\Models\ProductCategory;
 use App\Models\Role;
 use App\Models\User;
 use App\Support\CpfHasher;
+use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
@@ -64,6 +65,20 @@ class BusinessModulesTest extends TestCase
 
         $this->assertDatabaseHas('users', ['id' => $adopter->id, 'points' => 100]);
         $this->assertDatabaseHas('point_transactions', ['user_id' => $adopter->id, 'points' => 100]);
+    }
+
+    public function test_demo_user_can_adopt_seeded_pets(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        $demoUser = User::query()->where('email', 'cadastrado@entrelares.test')->firstOrFail();
+        $pet = Pet::query()->where('name', 'Luna')->firstOrFail();
+
+        $this->assertNotSame($demoUser->id, $pet->registered_by);
+
+        Sanctum::actingAs($demoUser);
+        $this->postJson("/api/pets/{$pet->id}/adopt")
+            ->assertOk()
+            ->assertJsonPath('pet.status', 'ADOTADO');
     }
 
     public function test_exchange_requires_sufficient_points(): void

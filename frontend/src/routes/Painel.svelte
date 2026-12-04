@@ -26,6 +26,7 @@
   let fieldErrors = $state({});
   let success = $state('');
   let saving = $state(false);
+  let resolvingReportId = $state(null);
   let reportSaving = $state(false);
   let reportSuccess = $state('');
   let reportFieldErrors = $state({});
@@ -250,6 +251,22 @@
     }
   }
 
+  async function resolveReport(report) {
+    resolvingReportId = report.id;
+    error = '';
+    success = '';
+
+    try {
+      const data = await api(`/reports/${report.id}/resolve`, { method: 'PUT' });
+      reports = reports.map((item) => item.id === report.id ? data.report : item);
+      success = 'Relatório marcado como resolvido.';
+    } catch (requestError) {
+      error = requestError.message;
+    } finally {
+      resolvingReportId = null;
+    }
+  }
+
   load();
 </script>
 
@@ -446,8 +463,22 @@
 
     <section>
       <h2 class="mb-4 text-xl font-bold">Relatórios e ocorrências</h2>
+      {#if success}<p class="mb-3 text-green-700">{success}</p>{/if}
       {#each reports as report}
-        <article class="mb-3 rounded-xl border border-stone-200 bg-white p-4"><div class="flex justify-between gap-3"><strong>{report.type} #{report.target_id}</strong><span>{report.status}</span></div><p class="mt-2">{report.content}</p>{#if report.error_description}<p class="mt-1 text-sm text-stone-600">{report.error_description}</p>{/if}</article>
+        <article class="mb-3 rounded-xl border border-stone-200 bg-white p-4">
+          <div class="flex justify-between gap-3"><strong>{report.type} #{report.target_id}</strong><span>{report.status}</span></div>
+          <p class="mt-2">{report.content}</p>
+          {#if report.error_description}<p class="mt-1 text-sm text-stone-600">{report.error_description}</p>{/if}
+          {#if report.status === 'ABERTA'}
+            <button
+              onclick={() => resolveReport(report)}
+              disabled={resolvingReportId !== null}
+              class="mt-3 rounded-lg bg-amber-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"
+            >
+              {resolvingReportId === report.id ? 'Resolvendo...' : 'Marcar como resolvido'}
+            </button>
+          {/if}
+        </article>
       {:else}<p class="text-stone-600">Nenhum relatório disponível.</p>{/each}
     </section>
   {/if}

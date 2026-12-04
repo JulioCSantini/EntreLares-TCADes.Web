@@ -85,7 +85,8 @@ class DatabaseSeeder extends Seeder
             );
         }
 
-        $registeredBy = User::query()->where('email', 'cadastrado@entrelares.test')->firstOrFail();
+        $demoUser = User::query()->where('email', 'cadastrado@entrelares.test')->firstOrFail();
+        $registeredBy = User::query()->where('email', 'admin@entrelares.test')->firstOrFail();
 
         $pets = [
             ['Luna', 'Vira-lata', 'CAO', 'São Paulo, SP', 'https://picsum.photos/seed/entrelares-luna/600/400'],
@@ -94,6 +95,12 @@ class DatabaseSeeder extends Seeder
         ];
 
         foreach ($pets as [$name, $breed, $species, $location, $photoUrl]) {
+            Pet::query()
+                ->where('registered_by', $demoUser->id)
+                ->where('name', $name)
+                ->where('photo_url', $photoUrl)
+                ->update(['registered_by' => $registeredBy->id]);
+
             Pet::query()->updateOrCreate(
                 ['registered_by' => $registeredBy->id, 'name' => $name],
                 [
